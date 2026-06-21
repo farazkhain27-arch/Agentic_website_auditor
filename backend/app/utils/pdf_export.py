@@ -1,0 +1,137 @@
+"""
+PDF Export
+===========
+Renders a completed AuditReport into a professional, client-deliverable PDF
+using WeasyPrint (HTML/CSS -> PDF). This runs at request time inside the
+backend container -- not a build-time step -- so every PDF reflects the
+exact report being viewed.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+
+from weasyprint import HTML
+
+from app.models.schemas import AuditReport, Severity
+
+SEVERITY_COLORS = {
+    Severity.CRITICAL: "#dc2626",
+    Severity.HIGH: "#ea580c",
+    Severity.MEDIUM: "#ca8a04",
+    Severity.LOW: "#65a30d",
+    Severity.INFO: "#64748b",
+}
+
+
+def render_report_pdf(report: AuditReport) -> bytes:
+    html_content = _build_html(report)
+    return HTML(string=html_content).write_pdf()
+
+
+def _build_html(report: AuditReport) -> str:
+    generated_at = datetime.utcnow().strftime("%Y-%m-%d %H:%M UTC")
+
+    category_rows = "".join(
+        f"""
+        <tr>
+            <td>{cs.category.value.upper()}</td>
+            <td class="score">{cs.score}/100</td>
+            <td class="grade grade-{cs.grade}">{cs.grade}</td>
+        </tr>"""
+        for cs in report.category_scores
+    )
+
+    findings_html = ""
+    all_findings = sorted(
+        (f for cs in report.category_scores for f in cs.top_findings),
+        key=lambda f: -f.severity.weight,
+    )
+    for f in all_findings:
+        color = SEVERITY_COLORS.get(f.severity, "#64748b")
+        findings_html += f"""
+        <div class="finding">
+            <div class="finding-header">
+                <span class="badge" style="background:{color}">{f.severity.value.upper()}</span>
+                <span class="finding-title">{f.title}</span>
+            </div>
+            <p class="finding-desc">{f.description}</p>
+            <p class="finding-rec"><strong>Recommendation:</strong> {f.recommendation}</p>
+            {f'<p class="finding-page">Page: {f.page_url}</p>' if f.page_url else ''}
+        </div>"""
+
+    summary = (report.executive_summary or "").replace("\n", "<br/>")
+
+    return f"""<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+    @page {{ size: A4; margin: 2cm; }}
+    body {{ font-family: 'Helvetica', 'Arial', sans-serif; color: #1e293b; font-size: 11pt; }}
+    h1 {{ color: #0f172a; font-size: 22pt; margin-bottom: 4px; }}
+    .subtitle {{ color: #64748b; font-size: 10pt; margin-bottom: 24px; }}
+    .score-banner {{
+        background: #0f172a; color: white; padding: 20px; border-radius: 8px;
+        display: flex; justify-content: space-between; align-items: center;
+        margin-bottom: 24px;
+    }}
+    .score-banner .big-score {{ font-size: 36pt; font-weight: bold; }}
+    table {{ width: 100%; border-collapse: collapse; margin-bottom: 24px; }}
+    th, td {{ text-align: left; padding: 8px 12px; border-bottom: 1px solid #e2e8f0; }}
+    th {{ background: #f1f5f9; font-size: 9pt; text-transform: uppercase; color: #475569; }}
+    .score {{ font-weight: bold; }}
+    .grade {{ font-weight: bold; text-align: center; }}
+    .grade-A {{ color: #16a34a; }} .grade-B {{ color: #65a30d; }}
+    .grade-C {{ color: #ca8a04; }} .grade-D {{ color: #ea580c; }}
+    .grade-F {{ color: #dc2626; }}
+    .summary-box {{
+        background: #f8fafc; border-left: 4px solid #0f172a; padding: 16px;
+        margin-bottom: 28px; font-size: 10.5pt; line-height: 1.5;
+    }}
+    .finding {{
+        border: 1px solid #e2e8f0; border-radius: 6px; padding: 12px 16px;
+        margin-bottom: 12px; page-break-inside: avoid;
+    }}
+    .finding-header {{ display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }}
+    .badge {{
+        color: white; font-size: 8pt; font-weight: bold; padding: 2px 8px;
+        border-radius: 4px; letter-spacing: 0.5px;
+    }}
+    .finding-title {{ font-weight: bold; font-size: 11pt; }}
+    .finding-desc {{ margin: 4px 0; color: #334155; }}
+    .finding-rec {{ margin: 4px 0; color: #0f172a; font-size: 10pt; }}
+    .finding-page {{ font-size: 9pt; color: #64748b; margin: 0; }}
+    .footer {{ margin-top: 32px; font-size: 8pt; color: #94a3b8; text-align: center; }}
+</style>
+</head>
+<body>
+    <h1>WebSentry Audit Report</h1>
+    <div class="subtitle">{report.url} &middot; Generated {generated_at} &middot; {report.pages_crawled} pages crawled</div>
+
+    <div class="score-banner">
+        <div>
+            <div style="font-size:10pt; opacity:0.8;">OVERALL SCORE</div>
+            <div class="big-score">{report.overall_score or 0}/100</div>
+        </div>
+        <div style="font-size:28pt; font-weight:bold;">{report.overall_grade or 'F'}</div>
+    </div>
+
+    <h2>Category Breakdown</h2>
+    <table>
+        <thead><tr><th>Category</th><th>Score</th><th>Grade</th></tr></thead>
+        <tbody>{category_rows}</tbody>
+    </table>
+
+    <h2>Executive Summary</h2>
+    <div class="summary-box">{summary}</div>
+
+    <h2>Detailed Findings</h2>
+    {findings_html if findings_html else '<p>No findings to report.</p>'}
+
+    <div class="footer">
+        Generated by WebSentry &mdash; Agentic Website Auditor &middot;
+        Severity and scores computed by a deterministic rules engine; narrative summary by Claude.
+    </div>
+</body>
+</html>"""

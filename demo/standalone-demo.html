@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WebSentry — Demo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #0b1120; --surface: #141b2d; --surface-raised: #1e293b; --border: #263244;
+  --text-primary: #e2e8f0; --text-secondary: #8a96ab; --text-dim: #5b6679;
+  --accent: #38bdf8; --accent-glow: rgba(56, 189, 248, 0.35);
+  --critical: #f43f5e; --high: #fb923c; --medium: #facc15; --low: #34d399; --info: #8a96ab;
+  --font-mono: 'IBM Plex Mono', 'SF Mono', Consolas, monospace;
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --radius: 6px;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text-primary); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+body::before {
+  content: ""; position: fixed; inset: 0;
+  background-image: radial-gradient(ellipse 80% 50% at 50% -10%, rgba(56, 189, 248, 0.08), transparent);
+  pointer-events: none; z-index: 0;
+}
+.page { min-height: 100vh; display: flex; flex-direction: column; position: relative; z-index: 1; }
+.header { text-align: center; padding: 56px 24px 28px; }
+.brand-row { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.brand-mark { color: var(--accent); font-size: 22px; }
+.brand-name { font-family: var(--font-mono); font-size: 26px; font-weight: 700; letter-spacing: -0.02em; }
+.demo-badge {
+  display: inline-block; margin-top: 10px; font-family: var(--font-mono); font-size: 10.5px;
+  color: var(--accent); border: 1px solid var(--accent); border-radius: 999px;
+  padding: 3px 10px; letter-spacing: 0.04em;
+}
+.tagline { color: var(--text-secondary); max-width: 560px; margin: 14px auto 0; font-size: 14.5px; line-height: 1.6; }
+.main { flex: 1; padding: 0 24px 64px; display: flex; flex-direction: column; gap: 28px; max-width: 900px; margin: 0 auto; width: 100%; }
+
+.command-bar {
+  max-width: 760px; width: 100%; margin: 0 auto;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 14px 16px; display: flex; align-items: center; gap: 10px;
+  box-shadow: 0 0 0 1px rgba(56,189,248,0.06), 0 8px 30px rgba(0,0,0,0.35);
+}
+.prompt { font-family: var(--font-mono); color: var(--accent); font-size: 18px; font-weight: 600; }
+.fake-input { flex: 1; font-family: var(--font-mono); font-size: 15px; color: var(--text-primary); }
+.cursor { display: inline-block; width: 7px; height: 16px; background: var(--accent); margin-left: 2px; animation: blink 1s step-end infinite; vertical-align: middle; }
+@keyframes blink { 50% { opacity: 0; } }
+.scan-btn {
+  background: var(--accent); color: #031018; border: none; border-radius: 4px; padding: 10px 18px;
+  font-family: var(--font-mono); font-weight: 600; font-size: 13px; white-space: nowrap;
+}
+
+.terminal {
+  max-width: 760px; width: 100%; margin: 24px auto 0; background: var(--surface);
+  border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden;
+}
+.terminal-bar { display: flex; align-items: center; gap: 8px; padding: 8px 14px; background: var(--surface-raised); border-bottom: 1px solid var(--border); }
+.terminal-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 8px var(--accent-glow); }
+.terminal-title { font-family: var(--font-mono); font-size: 12px; color: var(--text-secondary); flex: 1; }
+.terminal-pct { font-family: var(--font-mono); font-size: 12px; color: var(--accent); }
+.terminal-track { height: 2px; background: var(--border); }
+.terminal-fill { height: 100%; background: var(--accent); width: 100%; }
+.terminal-log { font-family: var(--font-mono); font-size: 12.5px; padding: 12px 14px; line-height: 1.7; }
+.log-line { display: flex; gap: 8px; opacity: 0; animation: fadeIn 0.3s forwards; }
+.log-line span.icon { color: var(--accent); flex-shrink: 0; }
+
+.results { display: none; flex-direction: column; gap: 24px; opacity: 0; }
+.results.show { display: flex; animation: fadeIn 0.5s forwards; }
+@keyframes fadeIn { to { opacity: 1; } }
+
+.results-header { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 12px; }
+.result-url { font-family: var(--font-mono); font-size: 16px; font-weight: 600; word-break: break-all; }
+.result-meta { font-size: 12.5px; color: var(--text-dim); margin-top: 2px; }
+.actions { display: flex; gap: 10px; }
+.pdf-btn, .new-btn {
+  border-radius: 4px; padding: 8px 14px; font-size: 13px; cursor: pointer; font-family: var(--font-mono);
+}
+.pdf-btn { background: transparent; border: 1px solid var(--accent); color: var(--accent); }
+.new-btn { background: var(--surface-raised); border: 1px solid var(--border); color: var(--text-primary); }
+
+.overview-row {
+  display: flex; gap: 28px; align-items: center; flex-wrap: wrap;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 24px;
+}
+.summary-label { font-family: var(--font-mono); font-size: 11px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 8px; }
+.summary-text { font-size: 14px; line-height: 1.65; color: var(--text-primary); flex: 1; min-width: 280px; }
+.gauge-wrap { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.grade-label { font-family: var(--font-mono); font-size: 24px; font-weight: 700; color: var(--medium); }
+
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.cat-card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; cursor: pointer; transition: all 0.15s;
+}
+.cat-card:hover { border-color: var(--accent); transform: translateY(-2px); }
+.cat-header { display: flex; justify-content: space-between; align-items: center; }
+.cat-label { font-size: 12px; color: var(--text-secondary); font-weight: 600; }
+.cat-grade { font-family: var(--font-mono); font-weight: 700; font-size: 14px; }
+.cat-score-row { display: flex; align-items: baseline; gap: 4px; }
+.cat-score { font-family: var(--font-mono); font-size: 28px; font-weight: 700; }
+.cat-max { font-family: var(--font-mono); font-size: 12px; color: var(--text-dim); }
+.cat-bar-track { height: 4px; background: var(--border); border-radius: 2px; overflow: hidden; }
+.cat-bar-fill { height: 100%; }
+.cat-flags { display: flex; gap: 8px; }
+.cat-flag { font-size: 10.5px; font-family: var(--font-mono); }
+
+.findings-header { display: flex; justify-content: space-between; align-items: center; }
+.findings-title { font-family: var(--font-mono); font-size: 13px; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.04em; }
+.findings-list { display: flex; flex-direction: column; gap: 10px; }
+.finding-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; }
+.finding-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; flex-wrap: wrap; }
+.badge { font-family: var(--font-mono); font-size: 10px; font-weight: 700; text-transform: uppercase; color: #031018; padding: 2px 8px; border-radius: 4px; letter-spacing: 0.04em; }
+.finding-title { font-weight: 600; font-size: 14px; flex: 1; }
+.finding-cat { font-family: var(--font-mono); font-size: 10.5px; color: var(--text-dim); text-transform: uppercase; }
+.finding-desc { font-size: 13px; color: var(--text-secondary); margin: 0 0 8px; }
+.finding-rec { font-size: 12.5px; background: var(--surface-raised); border-radius: 4px; padding: 8px 10px; }
+.finding-rec b { color: var(--accent); font-family: var(--font-mono); }
+.finding-page { font-family: var(--font-mono); font-size: 10.5px; color: var(--text-dim); margin-top: 8px; word-break: break-all; }
+
+.footer { text-align: center; padding: 20px 24px 32px; font-size: 11.5px; color: var(--text-dim); font-family: var(--font-mono); }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="header">
+    <div class="brand-row">
+      <span class="brand-mark">&#9670;</span>
+      <span class="brand-name">WebSentry</span>
+    </div>
+    <div class="demo-badge">STANDALONE DEMO — pre-recorded scan, no backend required</div>
+    <p class="tagline">an agentic auditor that crawls, scores, and explains what's wrong with a website — performance, security, SEO, and link health, in one scan.</p>
+  </div>
+
+  <div class="main">
+    <div class="command-bar">
+      <span class="prompt">$</span>
+      <span class="fake-input" id="fakeInput"></span>
+      <button class="scan-btn" id="scanBtn">run audit &rarr;</button>
+    </div>
+
+    <div class="terminal" id="terminal" style="display:none;">
+      <div class="terminal-bar">
+        <span class="terminal-dot"></span>
+        <span class="terminal-title">websentry — agent log</span>
+        <span class="terminal-pct" id="pct">0%</span>
+      </div>
+      <div class="terminal-track"><div class="terminal-fill" id="fill" style="width:0%"></div></div>
+      <div class="terminal-log" id="log"></div>
+    </div>
+
+    <div class="results" id="results">
+      <div class="results-header">
+        <div>
+          <div class="result-url">https://demo-shop.example</div>
+          <div class="result-meta">8 pages crawled</div>
+        </div>
+        <div class="actions">
+          <button class="pdf-btn" onclick="alert('In the full app, this downloads a generated PDF report. See /demo and docs/DEPLOYMENT.md to run the real backend.')">&darr; export pdf</button>
+          <button class="new-btn" onclick="location.reload()">new scan</button>
+        </div>
+      </div>
+
+      <div class="overview-row">
+        <div class="gauge-wrap">
+          <svg width="170" height="170" viewBox="0 0 170 170">
+            <circle cx="85" cy="85" r="70" fill="none" stroke="var(--border)" stroke-width="10"/>
+            <circle cx="85" cy="85" r="70" fill="none" stroke="var(--medium)" stroke-width="10"
+              stroke-dasharray="439.8" stroke-dashoffset="118.7" stroke-linecap="round" transform="rotate(-90 85 85)"/>
+            <text x="85" y="78" text-anchor="middle" font-family="var(--font-mono)" font-size="34" font-weight="700" fill="var(--text-primary)">73</text>
+            <text x="85" y="102" text-anchor="middle" font-family="var(--font-mono)" font-size="13" fill="var(--text-dim)">/ 100</text>
+          </svg>
+          <div class="grade-label">C</div>
+        </div>
+        <div style="flex:1; min-width:240px;">
+          <div class="summary-label">executive summary</div>
+          <p class="summary-text" id="summaryText"></p>
+        </div>
+      </div>
+
+      <div class="grid" id="categoryGrid"></div>
+
+      <div class="findings-header">
+        <span class="findings-title">findings</span>
+      </div>
+      <div class="findings-list" id="findingsList"></div>
+    </div>
+  </div>
+
+  <div class="footer">severity and scores are computed by a deterministic rules engine, not an LLM — narrative summaries are generated by Claude.</div>
+</div>
+
+<script>
+// ---------------------------------------------------------------------------
+// Pre-recorded demo data. This mirrors the exact shape of the real backend's
+// AuditReport schema (see backend/app/models/schemas.py) so this file can be
+// used as a visual reference for what a completed audit looks like, without
+// requiring the FastAPI backend, LangGraph, or any API keys to be running.
+// ---------------------------------------------------------------------------
+const categories = [
+  { category: "performance", score: 62, grade: "D", critical: 0, high: 1 },
+  { category: "security", score: 55, grade: "F", critical: 1, high: 1 },
+  { category: "seo", score: 88, grade: "B", critical: 0, high: 0 },
+  { category: "accessibility", score: 70, grade: "C", critical: 0, high: 1 },
+  { category: "links", score: 90, grade: "A", critical: 0, high: 0 },
+];
+
+const findings = [
+  {
+    severity: "critical", category: "security",
+    title: "Sensitive path publicly accessible: .env",
+    description: "https://demo-shop.example/.env returned HTTP 200, indicating it is publicly readable.",
+    recommendation: "Remove this file from the public web root or block it via server config (deny rule in nginx/Apache).",
+    page: "https://demo-shop.example"
+  },
+  {
+    severity: "high", category: "security",
+    title: "Missing security header: content-security-policy",
+    description: "Response from https://demo-shop.example did not include the 'content-security-policy' header.",
+    recommendation: "Define a Content-Security-Policy restricting script/style/frame sources to trusted origins to mitigate XSS.",
+    page: "https://demo-shop.example"
+  },
+  {
+    severity: "high", category: "performance",
+    title: "Largest Contentful Paint exceeds recommended threshold",
+    description: "LCP measured at 4820ms on https://demo-shop.example/products. Google's 'Good' threshold is <=2500ms.",
+    recommendation: "Optimize the largest above-the-fold image/text block: use modern formats (WebP/AVIF), preload the LCP resource, and eliminate render-blocking CSS/JS above the fold.",
+    page: "https://demo-shop.example/products"
+  },
+  {
+    severity: "high", category: "accessibility",
+    title: "12 image(s) missing alt text",
+    description: "12 <img> element(s) on https://demo-shop.example/products have no alt attribute.",
+    recommendation: 'Add descriptive alt text to every image; use alt="" only for purely decorative images (WCAG 2.1 1.1.1).',
+    page: "https://demo-shop.example/products"
+  },
+  {
+    severity: "medium", category: "performance",
+    title: "Cumulative Layout Shift exceeds recommended threshold",
+    description: "CLS measured at 0.18 on https://demo-shop.example (Good: <=0.1).",
+    recommendation: "Set explicit width/height on images and embeds, reserve space for ads/dynamic content, avoid inserting content above existing content after load.",
+    page: "https://demo-shop.example"
+  },
+  {
+    severity: "medium", category: "seo",
+    title: "Missing meta description",
+    description: "https://demo-shop.example/about has no meta description tag.",
+    recommendation: "Add a unique meta description (120-160 chars) summarizing the page for search result snippets.",
+    page: "https://demo-shop.example/about"
+  },
+  {
+    severity: "low", category: "links",
+    title: "Broken link (404)",
+    description: "Link to https://demo-shop.example/old-promo found on https://demo-shop.example/blog returned HTTP 404.",
+    recommendation: "Update or remove the broken link, or restore the missing target resource.",
+    page: "https://demo-shop.example/blog"
+  },
+];
+
+const summary = "demo-shop.example scored 73/100 overall (Grade C). The most urgent issue is a publicly exposed .env file, which can leak database credentials and API keys to anyone who finds the path — this should be fixed immediately by removing the file from the web root. The missing Content-Security-Policy header and slow product-page load time (4.8s LCP) are also worth prioritizing, since they affect both security posture and mobile conversion. Quick wins include adding the missing meta description and alt text, both cheap fixes with real SEO/accessibility payoff. Next step: fix the exposed file today, then schedule the performance and header work for this sprint.";
+
+const colors = { critical: "#f43f5e", high: "#fb923c", medium: "#facc15", low: "#34d399", info: "#8a96ab" };
+const gradeColors = { A: "#34d399", B: "#34d399", C: "#facc15", D: "#fb923c", F: "#f43f5e" };
+const catLabels = { performance: "Performance", security: "Security", seo: "SEO", accessibility: "Accessibility", links: "Link Health" };
+
+const logSteps = [
+  { icon: "&#9678;", text: "crawling https://demo-shop.example (max 8 pages)..." },
+  { icon: "&#9678;", text: "found 8 pages, 47 internal links" },
+  { icon: "&#9681;", text: "performance agent: requesting PageSpeed Insights..." },
+  { icon: "&#9681;", text: "security agent: checking headers + sensitive paths..." },
+  { icon: "&#9681;", text: "seo/accessibility agent: scanning 8 pages..." },
+  { icon: "&#9681;", text: "link health agent: checking 47 links..." },
+  { icon: "&#9680;", text: "rules engine: scoring 19 raw findings (deterministic)..." },
+  { icon: "&#9683;", text: "report agent: writing executive summary..." },
+  { icon: "&#9679;", text: "audit complete." },
+];
+
+function typeText(el, text, speed, done) {
+  let i = 0;
+  const interval = setInterval(() => {
+    el.textContent += text[i];
+    i++;
+    if (i >= text.length) { clearInterval(interval); if (done) done(); }
+  }, speed);
+}
+
+document.getElementById("scanBtn").addEventListener("click", runDemo);
+
+function runDemo() {
+  document.getElementById("scanBtn").disabled = true;
+  document.getElementById("terminal").style.display = "block";
+  const log = document.getElementById("log");
+  const fill = document.getElementById("fill");
+  const pct = document.getElementById("pct");
+  log.innerHTML = "";
+
+  let step = 0;
+  function nextStep() {
+    if (step >= logSteps.length) {
+      setTimeout(showResults, 400);
+      return;
+    }
+    const s = logSteps[step];
+    const line = document.createElement("div");
+    line.className = "log-line";
+    line.innerHTML = `<span class="icon">${s.icon}</span><span>${s.text}</span>`;
+    log.appendChild(line);
+    log.scrollTop = log.scrollHeight;
+    const newPct = Math.round(((step + 1) / logSteps.length) * 100);
+    fill.style.width = newPct + "%";
+    pct.textContent = newPct + "%";
+    step++;
+    setTimeout(nextStep, 550);
+  }
+  nextStep();
+}
+
+function showResults() {
+  const grid = document.getElementById("categoryGrid");
+  grid.innerHTML = categories.map(cs => {
+    const color = gradeColors[cs.grade];
+    const flags = [];
+    if (cs.critical > 0) flags.push(`<span class="cat-flag" style="color:${colors.critical}">${cs.critical} critical</span>`);
+    if (cs.high > 0) flags.push(`<span class="cat-flag" style="color:${colors.high}">${cs.high} high</span>`);
+    return `
+      <div class="cat-card">
+        <div class="cat-header">
+          <span class="cat-label">${catLabels[cs.category]}</span>
+          <span class="cat-grade" style="color:${color}">${cs.grade}</span>
+        </div>
+        <div class="cat-score-row">
+          <span class="cat-score" style="color:${color}">${cs.score}</span>
+          <span class="cat-max">/100</span>
+        </div>
+        <div class="cat-bar-track"><div class="cat-bar-fill" style="width:${cs.score}%; background:${color}"></div></div>
+        ${flags.length ? `<div class="cat-flags">${flags.join("")}</div>` : ""}
+      </div>`;
+  }).join("");
+
+  const order = { critical: 0, high: 1, medium: 2, low: 3, info: 4 };
+  const sorted = [...findings].sort((a, b) => order[a.severity] - order[b.severity]);
+  const list = document.getElementById("findingsList");
+  list.innerHTML = sorted.map(f => `
+    <div class="finding-card">
+      <div class="finding-head">
+        <span class="badge" style="background:${colors[f.severity]}">${f.severity}</span>
+        <span class="finding-title">${f.title}</span>
+        <span class="finding-cat">${f.category}</span>
+      </div>
+      <p class="finding-desc">${f.description}</p>
+      <div class="finding-rec"><b>fix:</b> ${f.recommendation}</div>
+      <div class="finding-page">${f.page}</div>
+    </div>`).join("");
+
+  document.getElementById("results").classList.add("show");
+  document.getElementById("summaryText").textContent = "";
+  typeText(document.getElementById("summaryText"), summary, 4);
+
+  document.getElementById("results").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+// Animate the fake input on load so the demo "shows itself" without a click
+window.addEventListener("load", () => {
+  typeText(document.getElementById("fakeInput"), "https://demo-shop.example", 35, () => {
+    const cursor = document.createElement("span");
+    cursor.className = "cursor";
+    document.getElementById("fakeInput").appendChild(cursor);
+  });
+});
+</script>
+</body>
+</html>
